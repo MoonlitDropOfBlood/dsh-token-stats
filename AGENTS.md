@@ -7,7 +7,7 @@
 一个 **DeepSeek Harness（DSH）双面（Host + Client）插件**：在 DSH Web UI 的**设置**面板里展示 Token 消耗统计。
 
 - 设置面板新增 **Token 统计** 页（`settings.section`，order 25，位于"模型/插件/智能体预设"之后）。
-- **近 7 天 / 近 30 天** 两个 Tab（均包含今天）：堆叠柱状图（每天 × 每个模型）+ 饼图（每个模型区间总消耗）。图例与悬停显示「模型 · provider」（v1.12.0，issue #4；provider 为空回退纯模型名）。
+- **近 7 天 / 近 30 天** 两个 Tab（均包含今天）：堆叠柱状图（每天 × 每个模型）+ 饼图（每个模型区间总消耗）。图例与悬停显示「模型 · provider」（v1.12.0，issue #4；provider 为空回退纯模型名）。**柱顶标注当天总量 + 悬停整日聚合浮窗**（v1.13.0，issue #6）：浮窗一次给出当日总量、当天每个模型的明细与当天命中率。
 - **汇总卡含缓存命中率**（v1.12.0，issue #2）：`cacheRead / (input + cacheRead)`，柱状图悬停追加当天命中率。
 - **GitHub 风格热力图**：近一年每日活跃，天数随容器宽度自适应（最多 365 天）。
 - **套餐余额读数**：composer 工具行内联显示当前 provider 的余额/用量（参考 dsh-musage，MIT），跟随当前模型自动切换；**可按 provider 开关**（v1.12.0，issue #3，设置页卡片开关 + host 持久化）。
@@ -27,6 +27,7 @@ dsh-token-stats/
 ├── scripts/smoke-store.mjs   # store 持久化冒烟（TOKEN_STATS_PLUGIN 指定被测 index.js；缺省测本包 index.js）
 ├── scripts/smoke-seed-dedup.mjs # fork 继承前缀去重回归（issue #1：inheritedEventCount 切点/标记回退/全继承/live 防御/旧 store 重扫自愈）
 ├── scripts/smoke-quota-toggle.mjs # 套餐开关点击链路行为回归（issue #5：vm 渲染真实组件+模拟点击，钉住 nextOn→nextHidden 极性）
+├── scripts/smoke-bar-tooltip.mjs # 柱状图悬停/标注回归（issue #6：无原生 title、柱顶总量标注、整列命中区、整日聚合浮窗、无消耗/命中率边界）
 ├── scripts/smoke-quota.mjs   # quota 路径冒烟（stub _httpGet/_quotaApiKey 驱动各 provider fixture）
 ├── scripts/smoke-bailian.mjs # 百炼纯逻辑冒烟（ACS3 金标准向量/请求形状/信封/窗口/display，66 断言）
 ├── scripts/smoke-robust-host.mjs    # 0.1.7 容错回归：host init 在恶劣 seam 下不抛
@@ -128,6 +129,7 @@ window.__ModuleLoader__.load({
 - **轮询/延迟**用浏览器原生 `setInterval`/`setTimeout`，在 `React.useEffect` 里返回清理函数。
 - **宽度自适应**用 `ResizeObserver` 监听页面容器，热力图天数由宽度计算（`weeks = min(floor((w - pads)/(cell+gap)), 53)`，`days = min(365, weeks*7)`）。
 - **统计页显示口径（v1.12.0）**：① 缓存命中率 = `cacheRead / (input + cacheRead)`（input 是未缓存输入——DSH token-meter 把 `inputTokens` 映射为 `uncachedInputTokens`；cacheWrite 不计入分母），汇总卡第 4 张 + 柱状图悬停追加当天值，分母为 0 显「—」；② host 聚合键本就是 `provider::model`，client `buildRange` 必须携带 provider，图例/悬停经 `modelLabel()` 显示「模型 · provider」（provider 为空回退纯模型名，issue #4）。
+- **柱状图悬停与标注（v1.13.0，issue #6）**：柱段里**不再放原生 `<title>`**（一次只能显示一个模型、样式不可控），改为「每天一个覆盖整列高度的透明命中 rect + 自绘 HTML 浮窗」——指向该列任意位置即弹出当天浮窗（同一天的多个模型共用一个浮窗），浮窗内一次给出：当天日期、**当日总量**、当天**每个模型**的明细（色点 + 「模型 · provider」+ token 数，按消耗降序）、当天缓存命中率；当天 `total === 0` 显示「当日无消耗」。柱顶另标当天总量（10px、`var(--dsw-alias-label-secondary)`），`plotTop` 抬到 22 留位；7 天全标，天数多时按真实 `step = plotW / n` 抽样（步长 `ceil(标注最小宽 / step)`），且**最后一天（今天）必标**。浮窗容器 `.ts-bar-wrap` 是 `position:relative`，浮窗 `position:absolute` 且左右贴边自动夹紧。回归：`npm run smoke:bartip`。
 - 设置页注册：`ctx.slots.inject("settings.section", () => ctx.slots.register({ name: "settings.section", id: "token-stats", order: 25, label: () => SETTINGS_LABEL }, TokenStatsPage))`。
 - **设置导航图标（两套外壳并存，v1.9.0 起）**：
   - **DSH 0.2.2-rc.1+（新路径）**：宿主新增 `settings.section.icon` 槽，插件按 **section id** 注册图标组件即可——`ctx.slots.inject("settings.section.icon", () => ctx.slots.register({ name: "settings.section.icon", id: SETTINGS_SECTION_ID, order: 25 }, TokenStatsNavIcon))`。id 必须与 `settings.section` 贡献的 id 完全一致（`token-stats`），不匹配的 id 永不渲染；组件收到 `size`（像素）与 `active`，**按钮、label、装饰性 `span.navIcon` 容器都由外壳拥有**，图标命中时外壳不再画通用齿轮。图标用 `currentColor` 描边（stroke-only、viewBox 24×24、stroke-width 2），随原生 hover/active 颜色变化。
@@ -209,6 +211,7 @@ npm run e2e              # 全链路：check + 全部 smoke + 3 个 repro（含�
 npm run check            # node --check index.js bailian-quota.js client.js typert.host.js
 npm run smoke:seed       # fork 继承前缀去重回归（issue #1：切点/标记回退/全继承/live 防御/旧 store 自愈，无需 DSH）
 npm run smoke:toggle     # 套餐开关点击链路行为回归（issue #5：vm 渲染真实组件+模拟点击，钉住极性；无需 DSH）
+npm run smoke:bartip     # 柱状图悬停/标注回归（issue #6：无原生 title、柱顶总量标注、整列命中区、整日聚合浮窗；无需 DSH）
 npm run smoke:quota      # quota 解析/缓存/信封冒烟（无需 DSH）
 npm run smoke:bailian    # 百炼纯逻辑冒烟：ACS3 金标准向量/请求形状/信封/窗口/display（无需 DSH）
 npm run smoke:robust     # 0.1.7 容错回归：host init / client apply 在恶劣 seam 下不抛（无需 DSH）

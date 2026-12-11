@@ -56,6 +56,18 @@ window.__ModuleLoader__.load({
 .ts-legend-chip{display:inline-flex;align-items:center;gap:6px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
 .ts-bar-legend .ts-legend-name{color:var(--dsw-alias-label-primary)}
 .ts-legend-dot{width:10px;height:10px;border-radius:3px;flex:none;display:inline-block}
+/* 柱状图容器 + 整日聚合悬停浮窗（issue #6）。浮窗是自绘的 HTML 面板，
+   不使用原生 <title>（原生 title 一次只能显示单个模型，且样式不可控）。 */
+.ts-bar-wrap{position:relative}
+.ts-bar-tip{position:absolute;z-index:60;pointer-events:none;box-sizing:border-box;min-width:min(180px,100%);max-width:min(280px,100%);width:max-content;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l1);border-radius:10px;box-shadow:var(--dsw-elevation-soft,0 6px 24px rgba(0,0,0,0.18));padding:8px 10px;display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary);animation:ts-pop-in .12s ease-out}
+.ts-bar-tip-head{font-weight:600;font-size:12px;color:var(--dsw-alias-label-primary)}
+.ts-bar-tip-row{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--dsw-alias-label-secondary)}
+.ts-bar-tip-row b{color:var(--dsw-alias-label-primary);font-weight:600;font-variant-numeric:tabular-nums}
+.ts-bar-tip-model{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ts-bar-tip-dot{width:8px;height:8px;border-radius:2px;flex:none;display:inline-block}
+.ts-bar-tip-bar{height:3px;border-radius:2px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}
+.ts-bar-tip-bar i{display:block;height:100%;border-radius:2px}
+.ts-bar-tip-empty{color:var(--dsw-alias-label-secondary);font-size:12px}
 .ts-pie-wrap{display:flex;flex-wrap:wrap;gap:20px;align-items:center}
 .ts-legend{display:flex;flex-direction:column;gap:8px;min-width:180px;flex:1}
 .ts-legend-row{display:flex;align-items:center;gap:8px;font-size:12px;line-height:18px}
@@ -547,9 +559,13 @@ window.__ModuleLoader__.load({
         const rangeModels = props.rangeModels;
         const width = props.width;
         const n = dayList.length;
+        // 当前悬停的列索引（null = 没有悬停）。一次悬停看全「当天总量 +
+        // 各模型拆分」，不再用原生 <title>（一次只能显示一个模型）。
+        const [hoverIdx, setHoverIdx] = React.useState(null);
         const plotLeft = 44;
         const plotRight = 6;
-        const plotTop = 10;
+        // 顶部留白：给柱顶的「当日总量」数值标注腾位置（issue #6）。
+        const plotTop = 22;
         const plotBottom = 26;
         const plotW = Math.max(10, width - plotLeft - plotRight);
         const plotH = 176;
@@ -579,6 +595,8 @@ window.__ModuleLoader__.load({
             }, fmtCompact(maxTotal * r)),
           );
         });
+        // 堆叠柱身（不含原生 <title>：悬停改走整列命中区 + 自绘浮窗）。
+        const barTopOf = [];
         dayList.forEach((day, i) => {
           const x = plotLeft + i * step + (step - barW) / 2;
           const byKey = {};
@@ -590,19 +608,68 @@ window.__ModuleLoader__.load({
             const h = Math.max(1, (rec.total / maxTotal) * plotH);
             y -= h;
             els.push(
-              React.createElement(
-                "rect",
-                { key: "b" + i + "_" + m.key, x, y, width: barW, height: h, fill: colorOf[m.key] },
-                React.createElement(
-                  "title",
-                  null,
-                  day.label + " · " + modelLabel(rec) + ": " + fmtCompact(rec.total) +
-                    (typeof day.hitRate === "number" ? "\n当日缓存命中率: " + (day.hitRate * 100).toFixed(1) + "%" : ""),
-                ),
-              ),
+              React.createElement("rect", {
+                key: "b" + i + "_" + m.key, x, y, width: barW, height: h, fill: colorOf[m.key],
+              }),
             );
           }
+          barTopOf[i] = y;
         });
+        // ---- 柱顶数值标注（issue #6）--------------------------------------------
+        // 每根柱顶标出当天消耗总量。7 天全部标注；列数多时按真实列宽抽样，
+        // 步长 = ceil(标注最小间距 / step)，并保证最后一天（今天）一定标注。
+        const valueText = dayList.map((d) => (d.total > 0 ? fmtCompact(d.total) : ""));
+        const maxTextLen = valueText.reduce((a, t) => (t.length > a ? t.length : a), 0);
+        const VALUE_FONT = 10;
+        const charW = VALUE_FONT * 0.62; // 10px 字号下单字符的近似宽度
+        const minGap = Math.max(12, maxTextLen * charW + 6);
+        const stride = Math.max(1, Math.ceil(minGap / step));
+        const labeled = [];
+        for (let i = 0; i < n; i += stride) labeled.push(i);
+        const lastIdx = n - 1;
+        if (lastIdx >= 0 && labeled.indexOf(lastIdx) < 0) {
+          // 最后一天（今天）必标：与它会重叠的标注让位。
+          for (let k = labeled.length - 1; k >= 0; k--) {
+            if ((lastIdx - labeled[k]) * step < minGap) labeled.splice(k, 1);
+          }
+          labeled.push(lastIdx);
+        }
+        for (const i of labeled) {
+          if (!(dayList[i].total > 0)) continue;
+          els.push(
+            React.createElement("text", {
+              key: "vt" + i,
+              className: "ts-bar-value",
+              "data-day": String(i),
+              x: plotLeft + i * step + step / 2,
+              y: barTopOf[i] - 5,
+              textAnchor: "middle",
+              fontSize: VALUE_FONT,
+              fill: "var(--dsw-alias-label-secondary)",
+            }, valueText[i]),
+          );
+        }
+        // ---- 整列透明命中区（issue #6）------------------------------------------
+        // 每天铺一个覆盖该列整列高度的透明 rect：指向该列任意位置（含柱子上方
+        // 的空白）就弹出当天浮窗，不必精确指到某个模型色块；同一天的多个模型
+        // 段共用同一个浮窗。
+        for (let i = 0; i < n; i++) {
+          els.push(
+            React.createElement("rect", {
+              key: "hit" + i,
+              className: "ts-bar-hit",
+              "data-day": String(i),
+              x: plotLeft + i * step,
+              y: plotTop,
+              width: step,
+              height: plotH,
+              fill: "transparent",
+              pointerEvents: "all",
+              onMouseEnter: () => setHoverIdx(i),
+              onMouseLeave: () => setHoverIdx((cur) => (cur === i ? null : cur)),
+            }),
+          );
+        }
         const labelEvery = n > 12 ? Math.ceil(n / 8) : 1;
         dayList.forEach((day, i) => {
           if (i % labelEvery !== 0 && i !== n - 1) return;
@@ -614,10 +681,84 @@ window.__ModuleLoader__.load({
             }, day.label),
           );
         });
-        return React.createElement("svg", {
-          width, height: plotTop + plotH + plotBottom,
-          viewBox: "0 0 " + width + " " + (plotTop + plotH + plotBottom),
-        }, els);
+        // ---- 悬停浮窗（issue #6）：当天总量 + 当天每个模型的明细 ----------------
+        let tip = null;
+        if (hoverIdx !== null && hoverIdx >= 0 && hoverIdx < n) {
+          const day = dayList[hoverIdx];
+          const rows = [];
+          rows.push(React.createElement("div", { key: "h", className: "ts-bar-tip-head" }, day.label));
+          if (!(day.total > 0)) {
+            rows.push(React.createElement("div", { key: "none", className: "ts-bar-tip-empty" }, "当日无消耗"));
+          } else {
+            rows.push(
+              React.createElement(
+                "div",
+                { key: "sum", className: "ts-bar-tip-row" },
+                React.createElement("span", null, "当日总量"),
+                React.createElement("b", null, fmtCompact(day.total)),
+              ),
+            );
+            const ms = day.models.slice().sort((a, b) => (b.total || 0) - (a.total || 0));
+            for (const m of ms) {
+              const color = colorOf[m.key] || PALETTE[0];
+              const pct = day.total > 0 ? ((m.total || 0) / day.total) * 100 : 0;
+              rows.push(
+                React.createElement(
+                  "div",
+                  { key: "m" + m.key, className: "ts-bar-tip-row" },
+                  React.createElement(
+                    "span",
+                    { className: "ts-bar-tip-model" },
+                    React.createElement("i", { className: "ts-bar-tip-dot", style: { background: color } }),
+                    modelLabel(m),
+                  ),
+                  React.createElement("b", null, fmtCompact(m.total || 0)),
+                ),
+              );
+              rows.push(
+                React.createElement(
+                  "div",
+                  { key: "mb" + m.key, className: "ts-bar-tip-bar" },
+                  React.createElement("i", { style: { width: pct.toFixed(1) + "%", background: color } }),
+                ),
+              );
+            }
+            if (typeof day.hitRate === "number") {
+              rows.push(
+                React.createElement(
+                  "div",
+                  { key: "hit", className: "ts-bar-tip-row" },
+                  React.createElement("span", null, "当日缓存命中率"),
+                  React.createElement("b", null, (day.hitRate * 100).toFixed(1) + "%"),
+                ),
+              );
+            }
+          }
+          // 水平定位：跟随列中心；贴边时夹紧，保证浮窗不被图表容器裁掉。
+          // half 取浮窗最大宽度（280px）的一半，夹紧后浮窗始终落在图表盒内。
+          const half = 140;
+          let left = plotLeft + hoverIdx * step + step / 2;
+          if (width <= half * 2) left = width / 2;
+          else left = Math.max(half, Math.min(width - half, left));
+          tip = React.createElement(
+            "div",
+            {
+              className: "ts-bar-tip",
+              style: { left: left + "px", top: "0px", transform: "translateX(-50%)" },
+            },
+            rows,
+          );
+        }
+        const chartH = plotTop + plotH + plotBottom;
+        return React.createElement(
+          "div",
+          { className: "ts-bar-wrap", style: { position: "relative", width: width + "px" } },
+          React.createElement("svg", {
+            width, height: chartH,
+            viewBox: "0 0 " + width + " " + chartH,
+          }, els),
+          tip,
+        );
       }
 
       function BarLegend(props) {
