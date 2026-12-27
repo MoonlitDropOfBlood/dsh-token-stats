@@ -163,9 +163,10 @@ console.log("[2] ctx.remote ready:", remote !== undefined);
 // ---- 3. fresh mount of the REAL descriptors -------------------------------
 try {
   await remote.$mount(CLIENT_REMOTE);
-  const ns = ctx.get("remote.tokenStats");
-  check("[2] mount #1 OK; remote.tokenStats present", ns !== undefined);
-  check("[2] remote.tokenStats.setQuotaHidden is a function", !!ns && typeof ns.setQuotaHidden === "function");
+  // DSH 0.4 registers namespace services as `remote:<ns>`, 0.3 as `remote.<ns>`.
+  const ns = ctx.get("remote:tokenStats") || ctx.get("remote.tokenStats");
+  check("[2] mount #1 OK; remote:tokenStats / remote.tokenStats present", ns !== undefined);
+  check("[2] remote tokenStats.setQuotaHidden is a function", !!ns && typeof ns.setQuotaHidden === "function");
 } catch (error) {
   check("[2] mount #1 OK", false, error && error.message ? error.message : String(error));
 }

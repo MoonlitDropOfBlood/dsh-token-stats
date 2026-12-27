@@ -1,6 +1,6 @@
 {
   "name": "@duke-dsh-plugins/dsh-token-stats",
-  "version": "1.13.0",
+  "version": "1.13.1",
   "description": "Token usage statistics for DeepSeek Harness (7/30-day per-model charts + yearly heatmap) plus an inline coding-plan balance/quota readout in the composer (minimax/deepseek/kimi/openrouter/zhipu/mimo/opencode-go/bailian; mimo uses the dashboard cookie since MiMo exposes no API-key quota API; bailian Token Plan uses AK/SK -> CLI access token -> console gateway, configurable in the settings page when a qwen token plan model is set up).",
   "repository": {
     "type": "git",
@@ -43,7 +43,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.1.4-rc.2 <0.3.0 || ^0.2.1-rc.0"
+    "dsh": ">=0.1.4-rc.2 <0.5"
   },
   "dsh": {
     "bundle": {
@@ -55,8 +55,8 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/dsh": ">=0.1.4-rc.2 <0.3.0 || ^0.2.1-rc.0",
-    "@deepseek-ai/dsh-typert-protocol": "^0.1.0-rc.7 || ^0.2.0-rc.1 || ^0.2.1-rc.0"
+    "@deepseek-ai/dsh": ">=0.1.4-rc.2 <0.5",
+    "@deepseek-ai/dsh-typert-protocol": ">=0.1.0-rc.7 <0.5"
   },
   "dependencies": {
     "zod": "^4.4.3"

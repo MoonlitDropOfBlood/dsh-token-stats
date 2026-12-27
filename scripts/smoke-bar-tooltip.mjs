@@ -488,7 +488,7 @@ async function bootClient(days) {
       },
     },
     get(name) {
-      if (name === "remote.tokenStats") return remote;
+      if (name === "remote:tokenStats" || name === "remote.tokenStats") return remote;
       return undefined;
     },
     effect(fn) {

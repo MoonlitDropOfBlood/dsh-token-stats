@@ -408,7 +408,8 @@ window.__ModuleLoader__.load({
       let remote = null;
       try {
         await ctx.remote.$mount(CLIENT_REMOTE);
-        remote = ctx.get("remote.tokenStats") || null;
+        // DSH 0.4 registers namespace services as `remote:<ns>`, 0.3 as `remote.<ns>`.
+        remote = ctx.get("remote:tokenStats") || ctx.get("remote.tokenStats") || null;
       } catch (e) {
         // eslint-disable-next-line no-console
         (typeof console !== "undefined" && console.warn ? console.warn : () => {})(

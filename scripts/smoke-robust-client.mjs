@@ -60,7 +60,7 @@ async function scenario(name, { remoteBehavior, slotsBehavior, injectBehavior })
       },
     },
     get(name) {
-      if (name === "remote.tokenStats") {
+      if (name === "remote:tokenStats" || name === "remote.tokenStats") {
         if (remoteBehavior === "get-throws") throw new Error("namespace missing");
         return remoteBehavior === "null" ? undefined : { getStats: async () => ({ ok: true, value: { ok: true, value: { ready: true, collecting: false, progress: { done: 0, total: 0 }, error: null, days: [], models: [] } } }) };
       }
@@ -91,7 +91,7 @@ async function scenario(name, { remoteBehavior, slotsBehavior, injectBehavior })
 
 await scenario("healthy seams        ", { remoteBehavior: "ok", slotsBehavior: "ok" });
 await scenario("remote.$mount throws ", { remoteBehavior: "mount-throws", slotsBehavior: "ok" });
-await scenario("remote.tokenStats mis", { remoteBehavior: "get-throws", slotsBehavior: "ok" });
+await scenario("tokenStats get throws", { remoteBehavior: "get-throws", slotsBehavior: "ok" });
 await scenario("slots.inject throws  ", { remoteBehavior: "ok", slotsBehavior: "inject-throws" });
 await scenario("ctx.inject throws    ", { remoteBehavior: "ok", slotsBehavior: "ok", injectBehavior: "inject-throws" });
 console.log("done");
